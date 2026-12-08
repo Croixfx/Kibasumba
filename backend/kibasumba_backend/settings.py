@@ -34,6 +34,8 @@ SECRET_KEY = os.environ.get(
 DEBUG = os.environ.get('DEBUG', 'true').lower() == 'true'
 
 ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '10.0.2.2']
+# Comma-separated, e.g. this computer's network IP when testing on a real phone.
+ALLOWED_HOSTS += [h for h in os.environ.get('EXTRA_ALLOWED_HOSTS', '').split(',') if h]
 
 # Render injects its public hostname (e.g. kibasumba-backend.onrender.com).
 RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
@@ -167,6 +169,9 @@ CORS_ALLOWED_ORIGINS = [
     'http://127.0.0.1:5173',
     'https://kibasumba-admin.vercel.app',
 ]
+# Local development only: the Flutter app running in a browser.
+if DEBUG:
+    CORS_ALLOWED_ORIGINS += ['http://localhost:8080', 'http://127.0.0.1:8080']
 # Vercel preview deployments (kibasumba-admin-<hash>-....vercel.app).
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r'^https://kibasumba-admin-[\w-]+\.vercel\.app$',

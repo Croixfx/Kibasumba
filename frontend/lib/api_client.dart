@@ -6,8 +6,12 @@ import 'auth_storage.dart';
 import 'models/pregnancy.dart';
 
 /// Backend base URL. 10.0.2.2 is how the Android emulator reaches the host
-/// machine's 127.0.0.1. Change this for a real device or production server.
-const String baseUrl = 'http://10.0.2.2:8000';
+/// machine's 127.0.0.1. For a real device or production server, build with
+/// --dart-define=API_URL=...
+const String baseUrl = String.fromEnvironment(
+  'API_URL',
+  defaultValue: 'http://10.0.2.2:8000',
+);
 
 class ApiException implements Exception {
   final String message;
