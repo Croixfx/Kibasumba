@@ -1,13 +1,11 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:open_file/open_file.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../api_client.dart';
 import '../auth_storage.dart';
 import '../models/pregnancy.dart';
 import '../utils/dates.dart';
+import '../utils/save_pdf_io.dart'
+    if (dart.library.js_interop) '../utils/save_pdf_web.dart';
 import 'phone_entry_screen.dart';
 
 /// Sprint 5: minimal woman-facing home screen. Her data is maintained by
@@ -38,16 +36,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
     setState(() => _isDownloading = true);
     try {
       final bytes = await ApiClient.downloadCard();
-      final dir = await getApplicationDocumentsDirectory();
-      final path =
-          '${dir.path}/ifishi_${DateTime.now().millisecondsSinceEpoch}.pdf';
-      await File(path).writeAsBytes(bytes);
+      final open = await savePdf(
+        bytes,
+        'ifishi_${DateTime.now().millisecondsSinceEpoch}.pdf',
+      );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Ifishi yawe yagurujwe neza ✓')),
         );
       }
-      await OpenFile.open(path);
+      await open();
     } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)

@@ -1,0 +1,88 @@
+# Local development stack. Not used for production (see render.yaml).
+#
+#   docker compose up -d                  backend, database, web portal and mothers' app
+#   docker compose run --rm apk           build the Android APK into ./dist
+
+name: kibasumba
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: kibasumba
+      POSTGRES_USER: kibasumba
+      POSTGRES_PASSWORD: kibasumba # local only; the port is not published
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "kibasumba"]
+      interval: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    environment:
+      DATABASE_URL: postgres://kibasumba:kibasumba@db:5432/kibasumba
+      EXTRA_ALLOWED_HOSTS: ${EXTRA_ALLOWED_HOSTS:-}
+      PYTHONUNBUFFERED: "1" # SMS codes show up in the logs immediately
+    ports:
+      # This computer only. BIND_IP=0.0.0.0 opens it to your network (real phone).
+      - "${BIND_IP:-127.0.0.1}:8000:8000"
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 5s
+      retries: 20
+
+  admin:
+    build: ./frontend-admin
+    environment:
+      CHOKIDAR_USEPOLLING: "true" # file changes on Windows mounts
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ./frontend-admin:/app
+      - admin-node-modules:/app/node_modules
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # The mothers' app in a browser. Rebuild after code changes: up -d --build
+  app:
+    build:
+      context: ./frontend
+      target: web
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  apk:
+    profiles: ["mobile"]
+    build:
+      context: ./frontend
+      target: apk
+    environment:
+      # Default reaches this computer from an Android emulator.
+      API_URL: ${API_URL:-http://10.0.2.2:8000}
+    volumes:
+      - ./frontend:/src:ro
+      - ./dist:/out
+      - pub-cache:/root/.pub-cache
+      - gradle-cache:/root/.gradle
+      - android-keys:/root/.android # same signing key, so updates install
+      - android-sdk:/opt/android-sdk # components Gradle downloads on first build
+
+volumes:
+  db-data:
+  admin-node-modules:
+  pub-cache:
+  gradle-cache:
+  android-keys:
+  android-sdk:
