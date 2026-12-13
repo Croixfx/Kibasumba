@@ -7,7 +7,11 @@ import { api, errorMessage } from '../lib/api.js';
  * Left section of the dashboard: search a woman by phone; if she does not
  * exist, register her inline and load her (empty) record.
  */
-export default function SearchRegister({ initialPhone = '', onRecordLoaded }) {
+export default function SearchRegister({
+  initialPhone = '',
+  onRecordLoaded,
+  onSearchFailed,
+}) {
   const [phone, setPhone] = useState(initialPhone);
   const [fullName, setFullName] = useState('');
   const [showRegister, setShowRegister] = useState(false);
@@ -27,6 +31,9 @@ export default function SearchRegister({ initialPhone = '', onRecordLoaded }) {
     try {
       await loadRecord(phone.trim());
     } catch (err) {
+      // A failed lookup (wrong number, not found, etc.) must not leave the
+      // previously loaded woman's record on screen.
+      onSearchFailed?.();
       if (err?.response?.status === 404) {
         setShowRegister(true);
       } else {

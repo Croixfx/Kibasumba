@@ -25,7 +25,10 @@ export default function DashboardPage() {
       .then((res) => {
         if (!cancelled) setRecord(res.data);
       })
-      .catch((err) => toast.error(errorMessage(err)));
+      .catch((err) => {
+        if (!cancelled) setRecord(null);
+        toast.error(errorMessage(err));
+      });
     return () => {
       cancelled = true;
     };
@@ -36,9 +39,36 @@ export default function DashboardPage() {
     navigate(`/patient/${data.woman.phone_number}`, { replace: true });
   }
 
+  function handleSearchFailed() {
+    setRecord(null);
+  }
+
   function handlePregnancySaved(pregnancy) {
     setRecord((r) => ({ ...r, pregnancy }));
   }
+
+  function handleVisitSaved(visit) {
+    setRecord((r) => {
+      const exists = r.anc_visits.some(
+        (v) => v.visit_number === visit.visit_number,
+      );
+      const anc_visits = exists
+        ? r.anc_visits.map((v) =>
+            v.visit_number === visit.visit_number ? visit : v,
+          )
+        : [...r.anc_visits, visit];
+      return { ...r, anc_visits };
+    });
+  }
+
+  // All 8 ANC visits filled in -> the paper card's next section becomes
+  // relevant. Kept purely client-side; no backend/PDF fields exist for it
+  // yet, so SectionC stays a placeholder underneath.
+  const ancComplete =
+    record?.anc_visits != null &&
+    Array.from({ length: 8 }, (_, i) => i + 1).every((n) =>
+      record.anc_visits.some((v) => v.visit_number === n && v.visit_date),
+    );
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-gray-100">
@@ -47,6 +77,7 @@ export default function DashboardPage() {
         <SearchRegister
           initialPhone={phoneParam ?? ''}
           onRecordLoaded={handleRecordLoaded}
+          onSearchFailed={handleSearchFailed}
         />
 
         {record === null ? (
@@ -76,8 +107,9 @@ export default function DashboardPage() {
               woman={record.woman}
               hasPregnancy={record.pregnancy !== null}
               visits={record.anc_visits}
+              onVisitSaved={handleVisitSaved}
             />
-            <SectionC />
+            {ancComplete && <SectionC />}
           </>
         )}
       </main>

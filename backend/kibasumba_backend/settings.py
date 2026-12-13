@@ -176,6 +176,9 @@ if DEBUG:
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r'^https://kibasumba-admin-[\w-]+\.vercel\.app$',
 ]
+# Local development only: any Vite dev port (5173 is often taken here).
+if DEBUG:
+    CORS_ALLOWED_ORIGIN_REGEXES.append(r'^http://(localhost|127\.0\.0\.1):\d+$')
 
 SMS_BACKEND = os.environ.get('SMS_BACKEND', 'console')
 TWILIO_ACCOUNT_SID = os.environ.get('TWILIO_ACCOUNT_SID', '')

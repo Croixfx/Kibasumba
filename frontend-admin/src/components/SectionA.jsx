@@ -15,10 +15,10 @@ import {
 import Collapsible from './Collapsible.jsx';
 
 const PROVISIONS = [
-  { key: 'iron_folic', emoji: '💊', label: "Ibinini by'icyuma n'acide folique" },
+  { key: 'iron_folic', emoji: '💊', label: 'Ibinini bya feeri na acide folic' },
   { key: 'mebendazole', emoji: '💊', label: 'Mebendazole', minWeek: 12 },
   { key: 'mms', emoji: '💊', label: 'MMS' },
-  { key: 'mosquito_net', emoji: '🦟', label: "Urugi rw'inzitiramaraso" },
+  { key: 'mosquito_net', emoji: '🦟', label: 'Inzitiramibu' },
 ];
 
 function initialForm(pregnancy, woman) {
@@ -47,10 +47,20 @@ function initialForm(pregnancy, woman) {
 const inputCls =
   'w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-200 disabled:bg-gray-100 disabled:text-gray-400';
 
+/** "2026-06-11" -> "11/06/2026", without timezone-sensitive Date parsing. */
+function fmtIso(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
 /** Section A — "Umwirondoro": personal + facility info + provisions. */
 export default function SectionA({ woman, pregnancy, onSaved }) {
   const [form, setForm] = useState(() => initialForm(pregnancy, woman));
   const [saving, setSaving] = useState(false);
+  // First time (no pregnancy yet) opens straight into the form; once saved,
+  // it collapses into a read-only recap the midwife can reopen to edit.
+  const [editing, setEditing] = useState(pregnancy === null);
 
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -101,11 +111,73 @@ export default function SectionA({ woman, pregnancy, onSaved }) {
       );
       toast.success('Umwirondoro wabitswe');
       onSaved(data);
+      setEditing(false);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
       setSaving(false);
     }
+  }
+
+  if (!editing && pregnancy) {
+    const givenCount = PROVISIONS.filter(
+      ({ key, minWeek }) =>
+        (minWeek == null || (week != null && week >= minWeek)) &&
+        pregnancy[`${key}_given`],
+    ).length;
+    const applicableCount = PROVISIONS.filter(
+      ({ minWeek }) => minWeek == null || (week != null && week >= minWeek),
+    ).length;
+    return (
+      <Collapsible title="Umwirondoro">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-lg font-bold text-gray-800">
+              {pregnancy.full_name}
+            </p>
+            <p className="text-sm text-gray-500">
+              Imyaka {pregnancy.age} · Inda ya {pregnancy.gravida} · Imbyaro
+              ya {pregnancy.parity}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="shrink-0 rounded-lg border border-teal-600 px-4 py-1.5 text-sm font-semibold text-teal-700 hover:bg-teal-50"
+          >
+            Hindura
+          </button>
+        </div>
+        <div className="mt-4 grid gap-3 text-sm text-gray-700 sm:grid-cols-2">
+          <p>
+            <span className="text-gray-500">LMP:</span>{' '}
+            {fmtIso(pregnancy.lmp_date)}
+          </p>
+          <p>
+            <span className="text-gray-500">EDD:</span>{' '}
+            {fmtIso(pregnancy.edd_date)}
+            {pregnancy.is_lmp_estimated && (
+              <span className="ml-1 text-xs text-gray-400">
+                (bigereranijwe)
+              </span>
+            )}
+          </p>
+          <p>
+            <span className="text-gray-500">Ibyumweru byo gutwita:</span>{' '}
+            {pregnancy.current_week}
+          </p>
+          <p>
+            <span className="text-gray-500">Ivuriro:</span>{' '}
+            {[pregnancy.hospital, pregnancy.district, pregnancy.province]
+              .filter(Boolean)
+              .join(', ')}
+          </p>
+        </div>
+        <p className="mt-4 text-sm text-gray-500">
+          Ibyahawe: {givenCount}/{applicableCount}
+        </p>
+      </Collapsible>
+    );
   }
 
   return (
@@ -289,14 +361,29 @@ export default function SectionA({ woman, pregnancy, onSaved }) {
         })}
       </div>
 
-      <button
-        type="button"
-        onClick={save}
-        disabled={saving}
-        className="mt-6 w-full rounded-lg bg-teal-600 py-2.5 font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
-      >
-        {saving ? 'Tegereza...' : 'Bika Umwirondoro'}
-      </button>
+      <div className="mt-6 flex gap-3">
+        <button
+          type="button"
+          onClick={save}
+          disabled={saving}
+          className="flex-1 rounded-lg bg-teal-600 py-2.5 font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+        >
+          {saving ? 'Tegereza...' : 'Bika Umwirondoro'}
+        </button>
+        {pregnancy && (
+          <button
+            type="button"
+            onClick={() => {
+              setForm(initialForm(pregnancy, woman));
+              setEditing(false);
+            }}
+            disabled={saving}
+            className="rounded-lg border border-gray-300 px-4 py-2.5 font-semibold text-gray-600 hover:bg-gray-50"
+          >
+            Hagarika
+          </button>
+        )}
+      </div>
     </Collapsible>
   );
 }

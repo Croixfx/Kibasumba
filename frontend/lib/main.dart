@@ -15,6 +15,7 @@ class KibasumbaApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'kibasumba',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
         textTheme: const TextTheme(bodyMedium: TextStyle(fontSize: 16)),

@@ -52,10 +52,10 @@ ANC_HEADERS = [
 ANC_COL_WIDTHS = [mm_to_pt(w) for w in (32, 20, 18, 18, 22, 22, 20, 38)]
 
 PROVISIONS = [
-    ("Ibinini by'icyuma n'acide folique", "iron_folic"),
+    ("Ibinini bya feeri na acide folic", "iron_folic"),
     ("Mebendazole", "mebendazole"),
     ("MMS", "mms"),
-    ("Urugi rw'inzitiramaraso", "mosquito_net"),
+    ("Inzitiramibu", "mosquito_net"),
 ]
 
 HEADER_CELL_STYLE = ParagraphStyle(
@@ -96,15 +96,25 @@ def _draw_table(c, data, col_widths, row_heights, style, y_top):
     return y_top - h
 
 
-def _checkbox(c, x, y_center, checked, size_mm=3):
+def _checkbox(c, x, y_center, checked, size_mm=3, style="fill"):
+    """style="fill" fills the box solid black when checked (default);
+    style="check" leaves the box outlined and draws a checkmark inside."""
     s = mm_to_pt(size_mm)
+    y0 = y_center - s / 2
     c.setLineWidth(0.8)
     c.setStrokeColor(colors.black)
-    if checked:
+    if checked and style == "fill":
         c.setFillColor(colors.black)
-        c.rect(x, y_center - s / 2, s, s, stroke=1, fill=1)
+        c.rect(x, y0, s, s, stroke=1, fill=1)
     else:
-        c.rect(x, y_center - s / 2, s, s, stroke=1, fill=0)
+        c.rect(x, y0, s, s, stroke=1, fill=0)
+        if checked and style == "check":
+            c.setLineWidth(1.0)
+            p = c.beginPath()
+            p.moveTo(x + s * 0.15, y0 + s * 0.5)
+            p.lineTo(x + s * 0.4, y0 + s * 0.2)
+            p.lineTo(x + s * 0.85, y0 + s * 0.75)
+            c.drawPath(p, stroke=1, fill=0)
     return x + s
 
 
@@ -122,8 +132,8 @@ def generate_ifishi_pdf(pregnancy, anc_visits):
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
     ]
 
-    # ── FIX 1: header block — facility table left, coat of arms 45mm right ─
-    arms_w = mm_to_pt(45)
+    # ── FIX 1: header block — facility table left, emblem+title block right ─
+    arms_w = mm_to_pt(55)
     left_w = CONTENT_W - arms_w
     header_row_h = mm_to_pt(7)
     facility = [
@@ -147,22 +157,35 @@ def generate_ifishi_pdf(pregnancy, anc_visits):
     _, th = table.wrapOn(c, left_w, PAGE_H)
     table.drawOn(c, MARGIN, y - th)
 
-    # Coat of arms vertically centered across the 5 rows.
+    # Coat of arms on the left, national/ministry title beside it on the
+    # right (standard Rwandan letterhead layout, logo-first) — both
+    # vertically centered across the 5 facility rows.
     block_h = 5 * header_row_h
+    right_edge = MARGIN + CONTENT_W
+    img_h = mm_to_pt(20)
+    img_w = img_h * 120 / 131
+    img_x = MARGIN + left_w + mm_to_pt(2)
+    img_y = y - (block_h + img_h) / 2
     if COAT_OF_ARMS.exists():
-        img_h = mm_to_pt(24)
-        img_w = img_h * 120 / 131
-        img_x = MARGIN + left_w + (arms_w - img_w) / 2
-        img_y = y - (block_h + img_h) / 2 + mm_to_pt(3)
         c.drawImage(str(COAT_OF_ARMS), img_x, img_y, width=img_w,
                     height=img_h, mask="auto")
-    c.setFont("Helvetica", 7)
+
+    title_left_edge = img_x + img_w + mm_to_pt(3)
+    center_y = img_y + img_h / 2
     c.setFillColor(colors.black)
-    right_edge = MARGIN + CONTENT_W
-    c.drawRightString(right_edge, y - block_h + mm_to_pt(4.5),
-                      "Repubulika y'u Rwanda")
-    c.drawRightString(right_edge, y - block_h + mm_to_pt(1.5),
-                      "Minisiteri y'Ubuzima")
+
+    line1 = "Repubulika y'u Rwanda"
+    c.setFont("Helvetica-Bold", 8)
+    line1_y = center_y + mm_to_pt(1.8)
+    c.drawString(title_left_edge, line1_y, line1)
+    line1_w = c.stringWidth(line1, "Helvetica-Bold", 8)
+    c.setLineWidth(0.6)
+    c.line(title_left_edge, line1_y - mm_to_pt(0.8),
+           title_left_edge + line1_w, line1_y - mm_to_pt(0.8))
+
+    c.setFont("Helvetica", 7)
+    c.drawString(title_left_edge, center_y - mm_to_pt(3.2),
+                 "Minisiteri y'Ubuzima")
     y -= block_h
 
     # ── FIX 3: title — left-aligned, bold, bordered box (flush w/ header) ─
@@ -217,7 +240,7 @@ def generate_ifishi_pdf(pregnancy, anc_visits):
         [mm_to_pt(5)] * 6,
         TableStyle(base_grid + [
             ("BACKGROUND", (0, 0), (0, -1), GREY),
-            ("FONT", (0, 0), (0, -1), "Helvetica-Bold", 8),
+            ("FONT", (0, 0), (0, -1), "Helvetica", 8),
             ("FONT", (1, 0), (1, -1), "Helvetica", 9),
         ]),
         y,
@@ -319,8 +342,13 @@ def generate_ifishi_pdf(pregnancy, anc_visits):
         y,
     )
 
-    # ── FIX 9: footnote (2mm below bottom rows) ────────────────────────────
-    y -= mm_to_pt(2) + 5
+    # ── FIX 9: short footnote rule, then footnote (blank space above the
+    # rule for a handwritten note, then 2mm below bottom rows) ────────────
+    y -= mm_to_pt(7)
+    c.setLineWidth(THIN)
+    c.setStrokeColor(colors.black)
+    c.line(MARGIN, y, MARGIN + mm_to_pt(35), y)
+    y -= mm_to_pt(3)
     c.setFont("Helvetica-Oblique", 7)
     c.setFillColor(colors.black)
     c.drawString(
@@ -328,11 +356,7 @@ def generate_ifishi_pdf(pregnancy, anc_visits):
         "1 Numero y'ifishi igomba gusa niyo dufite muri registre ya CPN",
     )
 
-    # ── FIX 10: provisions — KIBASUMBA digital addition (3mm below note) ──
-    y -= mm_to_pt(3)
-    c.setLineWidth(THIN)
-    c.setStrokeColor(colors.black)
-    c.line(MARGIN, y, MARGIN + CONTENT_W, y)
+    # ── FIX 10: provisions — KIBASUMBA digital addition ────────────────────
     y -= mm_to_pt(5)
     c.setFont("Helvetica-Bold", 9)
     c.drawString(MARGIN, y, "IBININI N'IBIKORESHO BYAHAWE UMUBYEYI (KIBASUMBA)")
@@ -341,7 +365,9 @@ def generate_ifishi_pdf(pregnancy, anc_visits):
     for label, field in PROVISIONS:
         y -= row_h
         cy = y + row_h / 2
-        after_box = _checkbox(c, MARGIN, cy, getattr(pregnancy, f"{field}_given"))
+        after_box = _checkbox(
+            c, MARGIN, cy, getattr(pregnancy, f"{field}_given"), style="check"
+        )
         c.setFont("Helvetica", 7)
         c.setFillColor(colors.black)
         c.drawString(after_box + mm_to_pt(4), cy - 2.4, label)
