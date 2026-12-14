@@ -7,14 +7,32 @@ class AuthStorage {
   static const _tokenKey = 'auth_token';
   static const _phoneKey = 'phone_number';
 
-  static Future<void> saveSession(String token, String phoneNumber) async {
-    await _storage.write(key: _tokenKey, value: token);
-    await _storage.write(key: _phoneKey, value: phoneNumber);
+  // Used instead of secure storage when the woman turned "remember me" off:
+  // she stays signed in until the app is closed, and is asked again next time.
+  static String? _sessionOnlyToken;
+
+  static Future<void> saveSession(
+    String token,
+    String phoneNumber, {
+    bool remember = true,
+  }) async {
+    if (remember) {
+      _sessionOnlyToken = null;
+      await _storage.write(key: _tokenKey, value: token);
+      await _storage.write(key: _phoneKey, value: phoneNumber);
+    } else {
+      _sessionOnlyToken = token;
+      // Also forget any earlier remembered login on this device.
+      await _storage.delete(key: _tokenKey);
+      await _storage.delete(key: _phoneKey);
+    }
   }
 
-  static Future<String?> readToken() => _storage.read(key: _tokenKey);
+  static Future<String?> readToken() async =>
+      _sessionOnlyToken ?? await _storage.read(key: _tokenKey);
 
   static Future<void> clearSession() async {
+    _sessionOnlyToken = null;
     await _storage.delete(key: _tokenKey);
     await _storage.delete(key: _phoneKey);
   }

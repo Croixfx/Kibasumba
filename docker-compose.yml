@@ -25,6 +25,7 @@ services:
     environment:
       DATABASE_URL: postgres://kibasumba:kibasumba@db:5432/kibasumba
       EXTRA_ALLOWED_HOSTS: ${EXTRA_ALLOWED_HOSTS:-}
+      DEV_QUICK_LOGIN: "true" # test-user links on the login screens; local only
       PYTHONUNBUFFERED: "1" # SMS codes show up in the logs immediately
     ports:
       # This computer only. BIND_IP=0.0.0.0 opens it to your network (real phone).
@@ -58,7 +59,8 @@ services:
       context: ./frontend
       target: web
     ports:
-      - "127.0.0.1:8080:80"
+      # This computer only; BIND_IP=0.0.0.0 lets a phone on the same Wi-Fi open it.
+      - "${BIND_IP:-127.0.0.1}:8080:80"
     depends_on:
       backend:
         condition: service_healthy

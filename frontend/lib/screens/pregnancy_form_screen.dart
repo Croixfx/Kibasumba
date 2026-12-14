@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
+import '../widgets/brand.dart';
 import '../data/rwanda_locations.dart';
 import '../models/pregnancy.dart';
 import '../utils/dates.dart';
@@ -311,7 +312,7 @@ class _PregnancyFormScreenState extends State<PregnancyFormScreen> {
     final lmp = _lmpDate;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEditMode ? 'Hindura amakuru yawe' : 'Amakuru y\'inda'),
+        title: BrandTitle(_isEditMode ? 'Hindura amakuru yawe' : 'Amakuru y\'inda'),
       ),
       body: SafeArea(
         child: ListView(

@@ -1,12 +1,22 @@
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
-import 'set_password_screen.dart';
+import '../auth_storage.dart';
+import '../widgets/auth_shell.dart';
+import 'pregnancy_gate.dart';
 
+/// Sign-up step 2: the SMS code, then straight to the dashboard.
 class OtpEntryScreen extends StatefulWidget {
   final String phoneNumber;
 
-  const OtpEntryScreen({super.key, required this.phoneNumber});
+  /// Held only until the code is verified, then sent with it.
+  final String password;
+
+  const OtpEntryScreen({
+    super.key,
+    required this.phoneNumber,
+    required this.password,
+  });
 
   @override
   State<OtpEntryScreen> createState() => _OtpEntryScreenState();
@@ -30,12 +40,20 @@ class _OtpEntryScreenState extends State<OtpEntryScreen> {
       _errorMessage = null;
     });
     try {
-      await ApiClient.verifyOtp(widget.phoneNumber, _codeController.text.trim());
+      final result = await ApiClient.verifyOtp(
+        widget.phoneNumber,
+        _codeController.text.trim(),
+        widget.password,
+      );
+      await AuthStorage.saveSession(
+        result['token'] as String,
+        result['phone_number'] as String,
+      );
       if (!mounted) return;
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => SetPasswordScreen(phoneNumber: widget.phoneNumber),
-        ),
+      // Straight to the dashboard; nothing to go back to.
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const PregnancyGate()),
+        (route) => false,
       );
     } on ApiException catch (e) {
       setState(() => _errorMessage = e.message);
@@ -64,71 +82,58 @@ class _OtpEntryScreenState extends State<OtpEntryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Kode yoherejwe kuri',
-                style: TextStyle(fontSize: 18),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                widget.phoneNumber,
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
-              TextField(
-                controller: _codeController,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                style: const TextStyle(fontSize: 24),
-                textAlign: TextAlign.center,
-                decoration: const InputDecoration(
-                  hintText: '123456',
-                  border: OutlineInputBorder(),
-                  counterText: '',
-                ),
-              ),
-              if (_errorMessage != null) ...[
-                const SizedBox(height: 16),
-                Text(
-                  _errorMessage!,
-                  style: const TextStyle(color: Colors.red, fontSize: 16),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-              const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: _isVerifying ? null : _verify,
-                child: _isVerifying
-                    ? const SizedBox(
-                        height: 24,
-                        width: 24,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Emeza'),
-              ),
-              const SizedBox(height: 16),
-              TextButton(
-                onPressed: _isResending ? null : _resend,
-                child: _isResending
-                    ? const SizedBox(
-                        height: 18,
-                        width: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Ongera wandike kode'),
-              ),
-            ],
+    return AuthShell(
+      onBack: () => Navigator.of(context).pop(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Kode yoherejwe kuri',
+            style: TextStyle(color: Colors.white70, fontSize: 18),
+            textAlign: TextAlign.center,
           ),
-        ),
+          const SizedBox(height: 8),
+          Text(
+            widget.phoneNumber,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 28),
+          AuthInset(
+            child: AuthField(
+              controller: _codeController,
+              label: 'Kode',
+              hint: '123456',
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              centered: true,
+              fontSize: 24,
+              onSubmitted: (_) => _isVerifying ? null : _verify(),
+            ),
+          ),
+          if (_errorMessage != null) AuthInset(child: AuthError(_errorMessage!)),
+          const SizedBox(height: 32),
+          AuthButton(label: 'Emeza', loading: _isVerifying, onPressed: _verify),
+          const SizedBox(height: 12),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: Colors.white70),
+            onPressed: _isResending ? null : _resend,
+            child: _isResending
+                ? const SizedBox(
+                    height: 18,
+                    width: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white70,
+                    ),
+                  )
+                : const Text('Ongera wandike kode'),
+          ),
+        ],
       ),
     );
   }

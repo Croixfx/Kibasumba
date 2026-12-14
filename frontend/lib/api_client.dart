@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'auth_storage.dart';
+import 'models/dev_user.dart';
 import 'models/pregnancy.dart';
 
 /// Backend base URL. 10.0.2.2 is how the Android emulator reaches the host
@@ -82,19 +83,38 @@ class ApiClient {
     Map<String, dynamic> body,
   ) => _request('POST', _authUri(path), body: body);
 
+  // The backend answers in English; the app shows Kinyarwanda.
+  static const _translations = {
+    "Too many OTP requests. Please try again later.":
+        "Wasabye kode inshuro nyinshi. Ongera ugerageze nyuma y'akanya.",
+    "Invalid or expired OTP code.": "Kode siyo cyangwa yararangiye.",
+    "Too many wrong codes. Please request a new one.":
+        "Wanditse kode nabi inshuro nyinshi. Saba indi kode.",
+    "Invalid phone number or password.":
+        "Numero cyangwa ijambo ry'ibanga si byo. Ongera ugerageze.",
+    "An account with this phone number already exists. Please log in.":
+        "Iyi numero isanzwe ifite konti. Injira.",
+    "Enter a valid Rwandan phone number, e.g. +2507XXXXXXXX or 07XXXXXXXX.":
+        "Andika numero y'u Rwanda yemewe, urugero 07XXXXXXXX.",
+    "Password must be at least 6 characters.":
+        "Ijambo ry'ibanga rigomba kuba rifite byibura inyuguti 6",
+  };
+
+  static String _translate(String message) => _translations[message] ?? message;
+
   // The backend reports errors either as {"error": "..."} (view-level
   // checks) or as DRF serializer errors like {"phone_number": ["msg"]}.
   static String _extractErrorMessage(Map<String, dynamic> body) {
     if (body.isEmpty) return 'Habayeho ikibazo. Ongera ugerageze.';
     final error = body['error'];
-    if (error is String) return error;
+    if (error is String) return _translate(error);
 
     final messages = <String>[];
     for (final value in body.values) {
       if (value is List) {
-        messages.addAll(value.map((e) => e.toString()));
+        messages.addAll(value.map((e) => _translate(e.toString())));
       } else if (value is String) {
-        messages.add(value);
+        messages.add(_translate(value));
       }
     }
     return messages.isNotEmpty
@@ -107,14 +127,15 @@ class ApiClient {
   static Future<void> requestOtp(String phoneNumber) =>
       _post('request-otp/', {'phone_number': phoneNumber});
 
-  static Future<void> verifyOtp(String phoneNumber, String code) =>
-      _post('verify-otp/', {'phone_number': phoneNumber, 'code': code});
-
-  static Future<Map<String, dynamic>> setPassword(
+  /// Finishes sign-up: checks the code, sets the password the woman chose on
+  /// the first screen, and returns the login token.
+  static Future<Map<String, dynamic>> verifyOtp(
     String phoneNumber,
+    String code,
     String password,
-  ) => _post('set-password/', {
+  ) => _post('verify-otp/', {
     'phone_number': phoneNumber,
+    'code': code,
     'password': password,
   });
 
@@ -122,6 +143,27 @@ class ApiClient {
     String phoneNumber,
     String password,
   ) => _post('login/', {'phone_number': phoneNumber, 'password': password});
+
+  // ---- Development only ----
+
+  /// Test users a development backend offers. Empty when the backend has the
+  /// feature off (production) or cannot be reached, so the login screen then
+  /// shows nothing extra.
+  static Future<List<DevUser>> getDevUsers() async {
+    try {
+      final data = await _request('GET', _authUri('dev-login/'));
+      return [
+        for (final user in data['users'] as List)
+          DevUser.fromJson(user as Map<String, dynamic>),
+      ];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Logs in as one of the test users; returns the token like [login].
+  static Future<Map<String, dynamic>> devLogin(String key) =>
+      _post('dev-login/', {'key': key});
 
   /// Who is logged in and what role they have (Sprint 3.5).
   static Future<Map<String, dynamic>> getMe() =>

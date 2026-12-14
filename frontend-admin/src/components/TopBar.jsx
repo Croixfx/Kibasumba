@@ -14,7 +14,10 @@ export default function TopBar() {
 
   return (
     <header className="flex items-center justify-between bg-teal-700 px-4 py-3 text-white shadow md:px-8">
-      <span className="text-lg font-extrabold tracking-wide">
+      <span className="flex items-center gap-3 text-lg font-extrabold tracking-wide">
+        <span className="rounded-lg bg-white p-1">
+          <img src="/logo_mark.png" alt="" className="h-8 w-auto" />
+        </span>
         KIBASUMBA Admin
       </span>
       <div className="flex items-center gap-3">

@@ -24,6 +24,20 @@ First time only, create your admin login (phone as `07XXXXXXXX`):
 docker compose exec backend python manage.py createsuperuser
 ```
 
+### Test users (one click, no password)
+
+With Docker, both login screens show a "Test users (development only)" box:
+
+| Where | Link | State |
+|---|---|---|
+| Mothers' app | Mother, no pregnancy record yet (0700000101) | empty account, reset on every click |
+| Mothers' app | Mother, 10 weeks pregnant, 1 ANC visit (0700000102) | has a record and a visit |
+| Web portal | Midwife (0700000201), Admin (0700000301) | staff |
+
+The accounts are created on first use. The feature is off unless `DEBUG` is on
+and `DEV_QUICK_LOGIN=true` (set only in `docker-compose.yml`, never in
+`render.yaml`); when off, the backend answers 404 and the boxes do not appear.
+
 Other commands:
 
 ```

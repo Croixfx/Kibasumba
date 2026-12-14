@@ -33,6 +33,10 @@ SECRET_KEY = os.environ.get(
 # Defaults to True so local dev needs no env vars; render.yaml sets DEBUG=false.
 DEBUG = os.environ.get('DEBUG', 'true').lower() == 'true'
 
+# Click-to-log-in test users (accounts/dev_login.py). Needs both DEBUG and the
+# explicit opt-in; docker-compose.yml sets it, render.yaml never does.
+DEV_QUICK_LOGIN = DEBUG and os.environ.get('DEV_QUICK_LOGIN', '').lower() == 'true'
+
 ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '10.0.2.2']
 # Comma-separated, e.g. this computer's network IP when testing on a real phone.
 ALLOWED_HOSTS += [h for h in os.environ.get('EXTRA_ALLOWED_HOSTS', '').split(',') if h]
@@ -179,6 +183,11 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
 # Local development only: any Vite dev port (5173 is often taken here).
 if DEBUG:
     CORS_ALLOWED_ORIGIN_REGEXES.append(r'^http://(localhost|127\.0\.0\.1):\d+$')
+    # A phone on the same Wi-Fi opening the web app by this computer's
+    # address (192.168.x.x, 10.x.x.x, 172.16-31.x.x).
+    CORS_ALLOWED_ORIGIN_REGEXES.append(
+        r'^http://(192\.168|10\.\d{1,3}|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}(\.\d{1,3})?:\d+$'
+    )
 
 SMS_BACKEND = os.environ.get('SMS_BACKEND', 'console')
 TWILIO_ACCOUNT_SID = os.environ.get('TWILIO_ACCOUNT_SID', '')

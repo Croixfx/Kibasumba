@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../api_client.dart';
 import '../auth_storage.dart';
+import '../widgets/brand.dart';
 import 'dashboard_screen.dart';
-import 'phone_entry_screen.dart';
-import 'pregnancy_form_screen.dart';
-import 'staff_placeholder_screen.dart';
+import 'login_screen.dart';
 
 /// Entry point after authentication (both app start and fresh logins).
-/// Checks the role first: staff accounts go straight to the placeholder
-/// screen. Women continue to the dashboard (active pregnancy) or the
-/// create form (none). An invalid token restarts the auth flow.
+/// Checks the role first: this app is for mothers only, so a staff account is
+/// signed out and sent back to the login screen with an explanation. Women
+/// always land on the dashboard, which handles an account with no pregnancy
+/// yet. An invalid token restarts the auth flow.
 class PregnancyGate extends StatefulWidget {
   const PregnancyGate({super.key});
 
@@ -31,17 +31,16 @@ class _PregnancyGateState extends State<PregnancyGate> {
     try {
       final me = await ApiClient.getMe();
       if (me['role'] != 'woman') {
-        return const StaffPlaceholderScreen();
+        await AuthStorage.clearSession();
+        return const LoginScreen(notice: kMothersOnlyNotice);
       }
       final pregnancy = await ApiClient.getActivePregnancy();
-      return pregnancy == null
-          ? const PregnancyFormScreen()
-          : DashboardScreen(pregnancy: pregnancy);
+      return DashboardScreen(pregnancy: pregnancy);
     } on ApiException catch (e) {
       if (e.statusCode == 401) {
         // Stale or revoked token: restart the auth flow.
         await AuthStorage.clearSession();
-        return const PhoneEntryScreen();
+        return const LoginScreen();
       }
       rethrow;
     }
@@ -57,9 +56,7 @@ class _PregnancyGateState extends State<PregnancyGate> {
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
+          return const BrandSplash();
         }
         if (snapshot.hasError) {
           return Scaffold(

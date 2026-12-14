@@ -32,7 +32,8 @@ FROM apk AS web-build
 ARG API_URL=http://127.0.0.1:8000
 COPY . .
 RUN flutter pub get \
- && flutter build web --release --no-web-resources-cdn --dart-define=API_URL=$API_URL
+ && flutter build web --release --pwa-strategy=none --no-web-resources-cdn --dart-define=API_URL=$API_URL
 
 FROM nginx:alpine AS web
 COPY --from=web-build /work/build/web /usr/share/nginx/html
+COPY nginx.conf /etc/nginx/conf.d/default.conf

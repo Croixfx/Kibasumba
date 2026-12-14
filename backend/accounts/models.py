@@ -75,6 +75,8 @@ class OTPCode(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
     is_used = models.BooleanField(default=False)
+    # Wrong guesses so far; the code is locked once this reaches the limit.
+    attempts = models.PositiveSmallIntegerField(default=0)
 
     def is_valid(self):
         return not self.is_used and timezone.now() < self.expires_at

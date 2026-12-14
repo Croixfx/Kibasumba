@@ -1,8 +1,8 @@
-import random
 import secrets
 import string
 from datetime import timedelta
 
+from django.db.models import F
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.authtoken.models import Token
@@ -17,8 +17,8 @@ from .serializers import (
     CreateWomanSerializer,
     LoginSerializer,
     RequestOTPSerializer,
-    SetPasswordSerializer,
     VerifyOTPSerializer,
+    phone_variants,
 )
 from .sms import send_sms
 
@@ -31,15 +31,40 @@ def generate_temp_password():
 OTP_VALIDITY_MINUTES = 5
 OTP_RATE_LIMIT_WINDOW_MINUTES = 10
 OTP_RATE_LIMIT_MAX = 3
+OTP_MAX_WRONG_GUESSES = 5
+
+ACCOUNT_EXISTS_ERROR = "An account with this phone number already exists. Please log in."
+
+
+def registration_blocked(user):
+    """
+    True if signing up must leave this account alone: staff accounts, and
+    women who already have a working password. A woman left half-registered
+    (verified, no password) may sign up again.
+    """
+    if user is None:
+        return False
+    if user.role != "woman":
+        return True
+    return user.is_phone_verified and user.has_usable_password()
 
 
 class RequestOTPView(APIView):
+    """Start sign-up (or ask for a new code): text a code to the number."""
+
     permission_classes = [AllowAny]
 
     def post(self, request):
         serializer = RequestOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         phone_number = serializer.validated_data["phone_number"]
+
+        existing = CustomUser.objects.filter(phone_number__in=phone_variants(phone_number)).first()
+        if registration_blocked(existing):
+            return Response(
+                {"error": ACCOUNT_EXISTS_ERROR},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         window_start = timezone.now() - timedelta(minutes=OTP_RATE_LIMIT_WINDOW_MINUTES)
         recent_count = OTPCode.objects.filter(
@@ -51,7 +76,11 @@ class RequestOTPView(APIView):
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
             )
 
-        code = f"{random.randint(0, 999999):06d}"
+        # Only the newest code works.
+        OTPCode.objects.filter(phone_number=phone_number, is_used=False).update(
+            is_used=True
+        )
+        code = f"{secrets.randbelow(1_000_000):06d}"
         now = timezone.now()
         OTPCode.objects.create(
             phone_number=phone_number,
@@ -64,6 +93,8 @@ class RequestOTPView(APIView):
 
 
 class VerifyOTPView(APIView):
+    """Finish sign-up: check the code, set the password, log the woman in."""
+
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -71,9 +102,10 @@ class VerifyOTPView(APIView):
         serializer.is_valid(raise_exception=True)
         phone_number = serializer.validated_data["phone_number"]
         code = serializer.validated_data["code"]
+        password = serializer.validated_data["password"]
 
         otp = (
-            OTPCode.objects.filter(phone_number=phone_number, code=code, is_used=False)
+            OTPCode.objects.filter(phone_number=phone_number, is_used=False)
             .order_by("-created_at")
             .first()
         )
@@ -82,46 +114,40 @@ class VerifyOTPView(APIView):
                 {"error": "Invalid or expired OTP code."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if otp.attempts >= OTP_MAX_WRONG_GUESSES:
+            return Response(
+                {"error": "Too many wrong codes. Please request a new one."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+        if not secrets.compare_digest(otp.code, code):
+            OTPCode.objects.filter(pk=otp.pk).update(attempts=F("attempts") + 1)
+            return Response(
+                {"error": "Invalid or expired OTP code."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Checked again here: the account may have appeared since the code
+        # was sent (for example a midwife registered her).
+        user = CustomUser.objects.filter(phone_number__in=phone_variants(phone_number)).first()
+        if registration_blocked(user):
+            return Response(
+                {"error": ACCOUNT_EXISTS_ERROR},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         otp.is_used = True
         otp.save(update_fields=["is_used"])
 
-        # Self-registering users via OTP are always women.
-        woman, _ = CustomUser.objects.get_or_create(
-            phone_number=phone_number, defaults={"role": "woman"}
-        )
-        if not woman.is_phone_verified:
-            woman.is_phone_verified = True
-            woman.save(update_fields=["is_phone_verified"])
-
-        return Response(
-            {"message": "Phone verified", "phone_number": phone_number},
-            status=status.HTTP_200_OK,
-        )
-
-
-class SetPasswordView(APIView):
-    permission_classes = [AllowAny]
-
-    def post(self, request):
-        serializer = SetPasswordSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        phone_number = serializer.validated_data["phone_number"]
-        password = serializer.validated_data["password"]
-
-        user = CustomUser.objects.filter(phone_number=phone_number).first()
-        if user is None or not user.is_phone_verified:
-            return Response(
-                {"error": "Phone number is not verified yet."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
+        # Self-registering users are always women.
+        if user is None:
+            user = CustomUser(phone_number=phone_number, role="woman")
         user.set_password(password)
-        user.save(update_fields=["password"])
+        user.is_phone_verified = True
+        user.save()
 
         token, _ = Token.objects.get_or_create(user=user)
         return Response(
-            {"token": token.key, "phone_number": phone_number},
+            {"token": token.key, "phone_number": user.phone_number, "role": user.role},
             status=status.HTTP_200_OK,
         )
 
@@ -135,8 +161,12 @@ class LoginView(APIView):
         phone_number = serializer.validated_data["phone_number"]
         password = serializer.validated_data["password"]
 
-        user = CustomUser.objects.filter(phone_number=phone_number).first()
-        if user is None or not user.check_password(password):
+        user = CustomUser.objects.filter(phone_number__in=phone_variants(phone_number)).first()
+        # Older accounts were saved with surrounding spaces stripped, so a
+        # password typed with a stray space still has to work for them.
+        if user is None or not (
+            user.check_password(password) or user.check_password(password.strip())
+        ):
             return Response(
                 {"error": "Invalid phone number or password."},
                 status=status.HTTP_401_UNAUTHORIZED,
@@ -144,7 +174,7 @@ class LoginView(APIView):
 
         token, _ = Token.objects.get_or_create(user=user)
         return Response(
-            {"token": token.key, "phone_number": phone_number},
+            {"token": token.key, "phone_number": user.phone_number, "role": user.role},
             status=status.HTTP_200_OK,
         )
 
@@ -159,7 +189,7 @@ class CreateStaffView(APIView):
         role = serializer.validated_data["role"]
         full_name = serializer.validated_data["full_name"]
 
-        if CustomUser.objects.filter(phone_number=phone_number).exists():
+        if CustomUser.objects.filter(phone_number__in=phone_variants(phone_number)).exists():
             return Response(
                 {"error": "A user with this phone number already exists."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -206,7 +236,7 @@ class CreateWomanView(APIView):
         phone_number = serializer.validated_data["phone_number"]
         full_name = serializer.validated_data["full_name"]
 
-        existing = CustomUser.objects.filter(phone_number=phone_number).first()
+        existing = CustomUser.objects.filter(phone_number__in=phone_variants(phone_number)).first()
         if existing is not None:
             if existing.role != "woman":
                 return Response(

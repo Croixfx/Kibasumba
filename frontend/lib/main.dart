@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'auth_storage.dart';
-import 'screens/phone_entry_screen.dart';
+import 'widgets/brand.dart';
+import 'screens/login_screen.dart';
 import 'screens/pregnancy_gate.dart';
 
 void main() {
@@ -17,7 +18,7 @@ class KibasumbaApp extends StatelessWidget {
       title: 'kibasumba',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+        colorScheme: ColorScheme.fromSeed(seedColor: kBrandColor),
         textTheme: const TextTheme(bodyMedium: TextStyle(fontSize: 16)),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
@@ -32,8 +33,8 @@ class KibasumbaApp extends StatelessWidget {
 }
 
 /// Checks for an existing token before deciding whether to enter the app
-/// (via PregnancyGate, which checks the role and routes to the dashboard,
-/// pregnancy form, or staff placeholder) or the start of the auth flow.
+/// (via PregnancyGate, which checks the role and routes to the dashboard or
+/// staff placeholder) or the login screen.
 class StartupScreen extends StatelessWidget {
   const StartupScreen({super.key});
 
@@ -43,12 +44,10 @@ class StartupScreen extends StatelessWidget {
       future: AuthStorage.readToken(),
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
+          return const BrandSplash();
         }
         final hasToken = snapshot.data != null;
-        return hasToken ? const PregnancyGate() : const PhoneEntryScreen();
+        return hasToken ? const PregnancyGate() : const LoginScreen();
       },
     );
   }
